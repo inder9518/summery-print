@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Healthon Pro - Summary Printer</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    
+    <style>
+        :root {
+            --primary: #2c3e50;
+            --success: #27ae60;
+            --warning: #f39c12;
+            --danger: #e74c3c;
+        }
+
+        body {
+            font-family: 'Segoe UI', Arial, sans-serif;
+            background-color: #f0f2f5;
+            margin: 0;
+            padding: 20px;
+            padding-bottom: 100px;
+        }
+
+        /* --- TOP SECTION --- */
+        .top-controls {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            max-width: 800px;
+            margin: 0 auto 30px auto;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 20px;
+            border-bottom: 4px solid var(--primary);
+        }
+
+        input[type="file"] {
+            padding: 10px;
+            border: 2px dashed #ccc;
+            border-radius: 5px;
+            background: #fafafa;
+        }
+
+        .btn-print {
+            background-color: var(--success);
+            color: white;
+            padding: 12px 30px;
+            border: none;
+            border-radius: 5px;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 16px;
+            transition: 0.3s;
+        }
+
+        .btn-print:disabled {
+            background-color: #bdc3c7;
+            cursor: not-allowed;
+            opacity: 0.7;
+        }
+
+        /* --- PRINT AREA --- */
+        #print-area {
+            background: white;
+            width: 210mm;
+            min-height: 297mm;
+            margin: 0 auto;
+            padding: 15mm;
+            box-sizing: border-box;
+            box-shadow: 0 0 20px rgba(0,0,0,0.1);
+        }
+
+        .cards-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+
+        .institute-card {
+            border: 1.5px solid #000;
+            page-break-inside: avoid;
+            border-radius: 6px;
+            overflow: hidden;
+        }
+
+        .card-header {
+            background: #000; 
+            color: #fff;
+            padding: 8px 12px; 
+            font-size: 14px; 
+            font-weight: bold;
+            display: flex; 
+            justify-content: space-between;
+            /* Yahan error fix kiya gaya hai */
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact; 
+        }
+
+        .card-body { padding: 10px; }
+
+        .data-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+
+        .data-item { border: 1px solid #ddd; text-align: center; border-radius: 4px; background: #f9f9f9; }
+
+        .data-label { font-size: 9px; background: #eee; display: block; font-weight: bold; padding: 2px; }
+
+        .data-value { font-weight: bold; font-size: 14px; padding: 5px 0; }
+
+        /* --- FOOTER --- */
+        .footer-nav {
+            position: fixed;
+            bottom: 0; left: 0; width: 100%;
+            background: var(--primary);
+            padding: 15px 0;
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            z-index: 1000;
+            box-shadow: 0 -4px 10px rgba(0,0,0,0.2);
+        }
+
+        .btn-footer {
+            padding: 10px 25px;
+            border: none;
+            border-radius: 4px;
+            font-weight: bold;
+            cursor: pointer;
+            color: white;
+            transition: 0.3s;
+            text-decoration: none;
+            display: inline-block;
+        }
+
+        .btn-msg { background-color: var(--warning); }
+        .btn-dash { background-color: var(--danger); }
+
+        .btn-footer:hover { opacity: 0.9; transform: translateY(-1px); }
+
+        /* --- PRINT MEDIA --- */
+        @media print {
+            body { background: none; padding: 0; }
+            .top-controls, .footer-nav { display: none !important; }
+            #print-area { width: 100%; box-shadow: none; padding: 10mm; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="top-controls">
+        <input type="file" id="upload" accept=".xlsx, .xls, .csv" />
+        <button class="btn-print" id="printBtn" onclick="window.print()" disabled>🖨️ Print Now</button>
+    </div>
+
+    <div id="print-area">
+        <h1 id="main-title" style="text-align:center; display:none; border-bottom: 2px solid #000; padding-bottom:10px;">BIB ALLOTMENT SUMMARY</h1>
+        <div id="cards-wrapper" class="cards-container">
+            <center style="grid-column: span 2; padding: 50px; color: gray;">Upload file to view cards...</center>
+        </div>
+    </div>
+
+    <footer class="footer-nav">
+        <button class="btn-footer btn-dash" onclick="location.href='index.html'">Go to Dashboard</button>
+        <button class="btn-footer btn-msg" onclick="location.href='msg.html'">💬 Message Format</button>
+    </footer>
+
+    <script>
+        const uploadInput = document.getElementById('upload');
+        const printBtn = document.getElementById('printBtn');
+
+        uploadInput.addEventListener('change', (event) => {
+            const file = event.target.files[0];
+            if (!file) {
+                printBtn.disabled = true;
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const data = new Uint8Array(e.target.result);
+                const workbook = XLSX.read(data, { type: 'array' });
+                const sheet = workbook.Sheets[workbook.SheetNames[0]];
+                const jsonData = XLSX.utils.sheet_to_json(sheet, { header: 1 });
+                
+                if(jsonData.length > 2) {
+                    renderCards(jsonData);
+                    printBtn.disabled = false;
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        });
+
+        function renderCards(rows) {
+            const container = document.getElementById('cards-wrapper');
+            const title = document.getElementById('main-title');
+            container.innerHTML = ''; 
+            title.style.display = "block";
+
+            for (let i = 2; i < rows.length; i++) {
+                const row = rows[i];
+                if(!row[1]) continue;
+
+                const card = document.createElement('div');
+                card.className = 'institute-card';
+                card.innerHTML = `
+                    <div class="card-header">
+                        <span>${row[1]}</span>
+                        <span style="font-size:10px; background:white; color:black; padding:1px 5px; border-radius:3px;">#${row[0] || i-1}</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="data-grid">
+                            <div class="data-item"><span class="data-label">2KM</span><div class="data-value">${row[2] || '-'}</div></div>
+                            <div class="data-item"><span class="data-label">5KM</span><div class="data-value">${row[3] || '-'}</div></div>
+                            <div class="data-item"><span class="data-label">10KM</span><div class="data-value">${row[4] || '-'}</div></div>
+                            <div class="data-item"><span class="data-label">21KM</span><div class="data-value">${row[5] || '-'}</div></div>
+                        </div>
+                    </div>
+                `;
+                container.appendChild(card);
+            }
+        }
+    </script>
+</body>
+</html>
